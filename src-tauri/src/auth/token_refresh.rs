@@ -21,15 +21,21 @@ struct RefreshTokenResponse {
     refresh_token: Option<String>,
 }
 
-/// Ensure the account has a non-expired ChatGPT access token.
+/// Ensure the account has non-expired ChatGPT ID and access tokens.
 /// Returns an updated account when a refresh was performed.
 pub async fn ensure_chatgpt_tokens_fresh(account: &StoredAccount) -> Result<StoredAccount> {
     match &account.auth_data {
         AuthData::ApiKey { .. } => Ok(account.clone()),
-        AuthData::ChatGPT { access_token, .. } => {
-            if token_expired_or_near_expiry(access_token) {
+        AuthData::ChatGPT {
+            id_token,
+            access_token,
+            ..
+        } => {
+            if token_expired_or_near_expiry(id_token)
+                || token_expired_or_near_expiry(access_token)
+            {
                 println!(
-                    "[Auth] Access token expired/near expiry for account {}, refreshing",
+                    "[Auth] ID/access token expired or near expiry for account {}, refreshing",
                     account.name
                 );
                 refresh_chatgpt_tokens(account).await
@@ -117,8 +123,8 @@ pub async fn create_chatgpt_account_from_refresh_token(
     ))
 }
 
-fn token_expired_or_near_expiry(access_token: &str) -> bool {
-    match parse_jwt_exp(access_token) {
+fn token_expired_or_near_expiry(token: &str) -> bool {
+    match parse_jwt_exp(token) {
         Some(expiry) => expiry <= Utc::now().timestamp() + EXPIRY_SKEW_SECONDS,
         None => false,
     }
