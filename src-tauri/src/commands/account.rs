@@ -1,9 +1,9 @@
 //! Account management Tauri commands
 
 use crate::auth::{
-    add_account, create_chatgpt_account_from_refresh_token, get_active_account,
-    import_from_auth_json, import_from_auth_json_contents, load_accounts, remove_account,
-    save_accounts, set_active_account, switch_to_account, touch_account,
+    add_account, create_chatgpt_account_from_refresh_token, ensure_chatgpt_tokens_fresh,
+    get_active_account, import_from_auth_json, import_from_auth_json_contents, load_accounts,
+    remove_account, save_accounts, set_active_account, switch_to_account, touch_account,
 };
 use crate::types::{AccountInfo, AccountsStore, AuthData, ImportAccountsSummary, StoredAccount};
 
@@ -128,6 +128,19 @@ pub async fn add_account_from_auth_json_text(
 /// Switch to a different account
 #[tauri::command]
 pub async fn switch_account(account_id: String) -> Result<(), String> {
+    let store = load_accounts().map_err(|e| e.to_string())?;
+    let account = store
+        .accounts
+        .iter()
+        .find(|account| account.id == account_id)
+        .cloned()
+        .ok_or_else(|| format!("Account not found: {account_id}"))?;
+
+    ensure_codex_not_running()?;
+    ensure_chatgpt_tokens_fresh(&account)
+        .await
+        .map_err(|e| e.to_string())?;
+
     switch_account_by_id(&account_id)
 }
 
